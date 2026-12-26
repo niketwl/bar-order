@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stay Bar · 員工落單</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<style>
+  :root { --bg:#0d110e; --card:#171e19; --line:#28342b; --accent:#8db982; --amber:#e0a458; --text:#f2f5f2; --muted:#9fb0a1; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,sans-serif; background:var(--bg); color:var(--text); padding-bottom:96px; }
+  header { background:#141a15; border-bottom:1px solid var(--line); padding:12px 16px; display:flex; justify-content:space-between; align-items:center; }
+  .wrap { max-width:720px; margin:auto; padding:14px; }
+  .zone-tabs { display:flex; gap:8px; margin-bottom:10px; }
+  .zone-btn { flex:1; padding:10px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--muted); font-weight:700; cursor:pointer; }
+  .zone-btn.active { background:var(--accent); color:#0d110e; border-color:var(--accent); }
+  .zone-btn.pager.active { background:var(--amber); border-color:var(--amber); color:#1a1207; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(56px,1fr)); gap:6px; margin-bottom:14px; }
+  .num { padding:9px 4px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); font-weight:700; cursor:pointer; text-align:center; font-size:13px; }
+  .num.sel { background:var(--accent); color:#0d110e; border-color:var(--accent); }
+  .num.sel.pager { background:var(--amber); border-color:var(--amber); color:#1a1207; }
+  .menu-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:8px; }
+  .drink { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px; }
+  .btn { background:var(--accent); color:#0d110e; border:none; border-radius:7px; padding:6px 10px; font-weight:700; font-size:12px; cursor:pointer; margin:6px 4px 0 0; }
+  .bottom { position:fixed; bottom:0; left:0; right:0; background:#141a15; border-top:1px solid var(--line); padding:12px 16px; display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .pin-gate { position:fixed; inset:0; background:#0d110e; z-index:99; display:flex; align-items:center; justify-content:center; padding:20px; }
+  .pin-box { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:24px; width:100%; max-width:300px; text-align:center; }
+  input { width:100%; padding:12px; font-size:20px; text-align:center; border-radius:10px; border:1px solid var(--line); background:#0d110e; color:#fff; margin:12px 0; }
+</style>
+</head>
+<body>
+<div class="pin-gate" id="pinGate">
+  <div class="pin-box">
+    <h2 style="color:var(--accent);margin:0;">STAY STAFF</h2>
+    <p style="font-size:13px;color:var(--muted);">輸入 4 位員工 PIN 碼登入</p>
+    <input type="password" id="pinInput" maxlength="6" placeholder="PIN">
+    <button class="btn" style="width:100%;padding:12px;font-size:15px;" onclick="unlock()">登入</button>
+  </div>
+</div>
+
+<header>
+  <strong style="color:var(--accent);">STAY 員工落單台</strong>
+  <span id="pickedLabel" style="font-weight:800;font-size:14px;">未選擇目標</span>
+</header>
+
+<div class="wrap">
+  <div class="zone-tabs">
+    <button class="zone-btn active" onclick="setZone('A',this)">A 區 (A1–13)</button>
+    <button class="zone-btn" onclick="setZone('B',this)">B 區 (B1–16)</button>
+    <button class="zone-btn pager" onclick="setZone('PAGER',this)">呼叫牌 (01–30)</button>
+  </div>
+  <div class="grid" id="targetGrid"></div>
+  <div class="menu-grid" id="menuGrid"></div>
+</div>
+
+<div class="bottom">
+  <div>
+    <div id="cartInfo" style="font-weight:700;">已選 0 項 · $0</div>
+    <button onclick="cart=[];renderCart();" style="background:none;border:none;color:#f87171;padding:0;font-size:12px;cursor:pointer;">清空</button>
+  </div>
+  <button class="btn" style="padding:11px 20px;font-size:14px;" id="sendBtn" onclick="sendOrder()">送出到吧枱</button>
+</div>
+
+<script>
+const sb = supabase.createClient(window.STAY_CONFIG.SUPABASE_URL, window.STAY_CONFIG.SUPABASE_KEY);
+let zone = 'A', targetType = 'table', targetLabel = '', drinks = [], cart = [];
+
+if (localStorage.getItem('stay_staff_ok') === '1') document.getElementById('pinGate').style.display = 'none';
+function unlock() {
+  if (document.getElementById('pinInput').value === String(window.STAY_CONFIG.STAFF_PIN)) {
+    localStorage.setItem('stay_staff_ok', '1');
+    document.getElementById('pinGate').style.display = 'none';
+  } else alert('PIN 碼不正確');
+}
+
+function setZone(z, btn) {
+  zone = z;
+  document.querySelectorAll('.zone-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderTargets();
+}
+
+function renderTargets() {
+  let items = [];
+  if (zone === 'A') items = Array.from({length:13}, (_,i)=>({ label:'A'+(i+1), type:'table', full:'枱號 A'+(i+1) }));
+  if (zone === 'B') items = Array.from({length:16}, (_,i)=>({ label:'B'+(i+1), type:'table', full:'枱號 B'+(i+1) }));
+  if (zone === 'PAGER') items = Array.from({length:30}, (_,i)=>({ label:'#'+String(i+1).padStart(2,'0'), type:'pager', full:'叫號 #'+String(i+1).padStart(2,'0') }));
+  document.getElementById('targetGrid').innerHTML = items.map(it =>
+    `<button class="num ${zone==='PAGER'?'pager':''} ${targetLabel===it.full?'sel':''}" onclick="pickTarget('${it.type}','${it.full}')">${it.label}</button>`
+  ).join('');
+}
+
+function pickTarget(type, full) {
+  targetType = type; targetLabel = full;
+  document.getElementById('pickedLabel').textContent = full;
+  document.getElementById('pickedLabel').style.color = type === 'pager' ? 'var(--amber)' : 'var(--accent)';
+  renderTargets();
+}
+
+async function loadDrinks() {
+  const { data } = await sb.from('drinks').select('*').order('sort_order');
+  drinks = data || [];
+  document.getElementById('menuGrid').innerHTML = drinks.map(d => `
+    <div class="drink" style="opacity:${d.is_sold_out?0.4:1}">
+      <div style="font-weight:700;font-size:13px;">${d.name}</div>
+      <div style="font-size:11px;color:var(--muted);">${d.category}</div>
+      <div>
+        <button class="btn" ${d.is_sold_out?'disabled':''} onclick="add(${d.id},'${(d.price_label||'').replace(/'/g,"\\'")}',${d.price})">${d.price_label||'標準'} $${d.price}</button>
+        ${d.alt_price?`<button class="btn" ${d.is_sold_out?'disabled':''} onclick="add(${d.id},'${(d.alt_label||'').replace(/'/g,"\\'")}',${d.alt_price})">${d.alt_label} $${d.alt_price}</button>`:''}
+      </div>
+    </div>
+  `).join('');
+}
+
+function add(id, label, price) {
+  const d = drinks.find(x => x.id === id);
+  cart.push({ name:d.name, label, price:Number(price) });
+  renderCart();
+}
+function renderCart() {
+  const total = cart.reduce((s, x) => s + x.price, 0);
+  document.getElementById('cartInfo').textContent = `已選 ${cart.length} 項 · $${total}`;
+}
+
+async function sendOrder() {
+  if (!targetLabel) return alert('請先揀枱號或呼叫牌號碼');
+  if (!cart.length) return alert('請先揀飲品');
+  const btn = document.getElementById('sendBtn');
+  btn.disabled = true; btn.textContent = '送出中...';
+  const { error } = await sb.from('orders').insert({
+    order_no: String(Math.floor(1000 + Math.random() * 9000)),
+    order_type: targetType,
+    target_label: targetLabel,
+    items: cart,
+    total: cart.reduce((s, x) => s + x.price, 0),
+    status: '已收單',
+    created_by: 'staff'
+  });
+  btn.disabled = false; btn.textContent = '送出到吧枱';
+  if (error) return alert('送單失敗：' + error.message);
+  const doneLabel = targetLabel;
+  cart = []; renderCart();
+  alert('已送出：' + doneLabel);
+}
+
+renderTargets();
+loadDrinks();
+</script>
+</body>
+</html>
