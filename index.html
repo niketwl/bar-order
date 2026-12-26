@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>掃碼點飲品</title>
+<style>
+  body { margin:0; font-family:-apple-system,sans-serif; background:#111317; color:#f3f4f6; padding-bottom:100px; }
+  header { background:#1a1d24; padding:16px; display:flex; justify-content:space-between; align-items:center; position:sticky; top:0; border-bottom:1px solid #2b2f3a; }
+  .badge { background:#d97706; color:#fff; padding:4px 12px; border-radius:20px; font-weight:bold; }
+  .wrap { padding:16px; max-width:520px; margin:auto; }
+  .card { background:#1b1f27; border:1px solid #2d323e; border-radius:12px; padding:14px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; }
+  .price { color:#fbbf24; font-weight:bold; margin-top:4px; }
+  select { background:#111317; color:#fff; border:1px solid #3f4552; border-radius:8px; padding:6px; margin-top:8px; }
+  button { background:#f59e0b; color:#111; border:none; border-radius:8px; padding:8px 14px; font-weight:bold; cursor:pointer; }
+  .bar-bottom { position:fixed; bottom:0; left:0; right:0; background:#1a1d24; border-top:1px solid #2d323e; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; }
+  .status-box { background:#172554; border:1px solid #3b82f6; border-radius:12px; padding:12px; margin-bottom:14px; }
+</style>
+</head>
+<body>
+<header>
+  <strong>NightBar 點飲品</strong>
+  <span class="badge" id="tableBadge">枱號：A1</span>
+</header>
+<div class="wrap">
+  <div id="myOrders"></div>
+  <h3>精選飲品</h3>
+  <div id="menu"></div>
+</div>
+<div class="bar-bottom">
+  <div id="cartInfo">已選 0 杯 · $0</div>
+  <button onclick="submitOrder()">確認落單</button>
+</div>
+<script>
+const table = new URLSearchParams(location.search).get('table') || 'A1';
+document.getElementById('tableBadge').textContent = '枱號：' + table;
+
+const drinks = [
+  { id:1, name:'Gin & Tonic', price:98 },
+  { id:2, name:'Classic Mojito', price:108 },
+  { id:3, name:'Aperol Spritz', price:118 },
+  { id:4, name:'生啤 Draft Beer', price:68 },
+  { id:5, name:'青檸梳打（無酒精）', price:48 }
+];
+let cart = [];
+const bus = new BroadcastChannel('bar_order_bus');
+
+function renderMenu() {
+  document.getElementById('menu').innerHTML = drinks.map(d => `
+    <div class="card">
+      <div>
+        <div><strong>${d.name}</strong></div>
+        <div class="price">$${d.price}</div>
+        <select id="opt-${d.id}">
+          <option value="正常冰">正常冰</option>
+          <option value="少冰">少冰</option>
+          <option value="走冰">走冰</option>
+        </select>
+      </div>
+      <button onclick="add(${d.id})">+ 加入</button>
+    </div>
+  `).join('');
+}
+
+function add(id) {
+  const d = drinks.find(x => x.id === id);
+  const note = document.getElementById('opt-' + id).value;
+  cart.push({ name:d.name, price:d.price, note });
+  updateCart();
+}
+
+function updateCart() {
+  const total = cart.reduce((s, x) => s + x.price, 0);
+  document.getElementById('cartInfo').textContent = `已選 ${cart.length} 杯 · $${total}`;
+}
+
+function submitOrder() {
+  if (!cart.length) return alert('請先揀飲品');
+  const orders = JSON.parse(localStorage.getItem('bar_orders') || '[]');
+  const order = {
+    id: Date.now().toString().slice(-4),
+    table,
+    items: cart,
+    total: cart.reduce((s, x) => s + x.price, 0),
+    status: '已收單',
+    time: new Date().toLocaleTimeString('zh-HK', { hour:'2-digit', minute:'2-digit' })
+  };
+  orders.unshift(order);
+  localStorage.setItem('bar_orders', JSON.stringify(orders));
+  bus.postMessage('update');
+  cart = [];
+  updateCart();
+  renderMyOrders();
+  alert('已送出訂單 #' + order.id);
+}
+
+function renderMyOrders() {
+  const orders = JSON.parse(localStorage.getItem('bar_orders') || '[]').filter(o => o.table === table);
+  document.getElementById('myOrders').innerHTML = orders.length ? orders.map(o => `
+    <div class="status-box">
+      <strong>訂單 #${o.id}（${o.time}）</strong> — <span style="color:#fbbf24">${o.status}</span><br>
+      <small>${o.items.map(i => `${i.name} (${i.note})`).join('、')}</small>
+    </div>
+  `).join('') : '';
+}
+
+bus.onmessage = renderMyOrders;
+window.addEventListener('storage', renderMyOrders);
+renderMenu();
+renderMyOrders();
+</script>
+</body>
+</html>

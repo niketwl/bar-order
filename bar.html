@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>吧枱接單 KDS</title>
+<style>
+  body { margin:0; font-family:-apple-system,sans-serif; background:#0b0d11; color:#f3f4f6; }
+  header { background:#161922; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #2b3040; }
+  .wrap { padding:16px; max-width:680px; margin:auto; }
+  .card { background:#181c26; border-left:5px solid #f59e0b; border-radius:10px; padding:14px; margin-bottom:12px; }
+  .card.done { border-left-color:#22c55e; opacity:0.65; }
+  .top { display:flex; justify-content:space-between; font-size:18px; margin-bottom:8px; }
+  button { border:none; border-radius:8px; padding:8px 12px; font-weight:bold; cursor:pointer; margin-right:8px; margin-top:8px; }
+  .btn-prep { background:#3b82f6; color:#fff; }
+  .btn-done { background:#22c55e; color:#052e16; }
+  .btn-clear { background:#374151; color:#fff; font-size:12px; margin:0; }
+</style>
+</head>
+<body>
+<header>
+  <strong>吧枱接單畫面</strong>
+  <div>
+    <button class="btn-clear" onclick="enableSound()" id="sndBtn">開啟提示音</button>
+    <button class="btn-clear" onclick="clearAll()">清空測試單</button>
+  </div>
+</header>
+<div class="wrap" id="list"></div>
+<script>
+const bus = new BroadcastChannel('bar_order_bus');
+let lastCount = 0;
+let audioCtx = null;
+
+function enableSound() {
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  beep();
+  document.getElementById('sndBtn').textContent = '提示音已開';
+}
+function beep() {
+  if (!audioCtx) return;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.connect(g); g.connect(audioCtx.destination);
+  o.frequency.value = 880; g.gain.value = 0.2;
+  o.start(); setTimeout(() => o.stop(), 180);
+}
+
+function setStatus(id, status) {
+  const orders = JSON.parse(localStorage.getItem('bar_orders') || '[]');
+  const o = orders.find(x => x.id === id);
+  if (o) { o.status = status; localStorage.setItem('bar_orders', JSON.stringify(orders)); }
+  bus.postMessage('update');
+  render();
+}
+
+function clearAll() {
+  if (!confirm('確定清空所有測試單？')) return;
+  localStorage.removeItem('bar_orders');
+  bus.postMessage('update');
+  render();
+}
+
+function render() {
+  const orders = JSON.parse(localStorage.getItem('bar_orders') || '[]');
+  if (orders.length > lastCount) beep();
+  lastCount = orders.length;
+  document.getElementById('list').innerHTML = orders.length ? orders.map(o => `
+    <div class="card ${o.status === '已完成' ? 'done' : ''}">
+      <div class="top">
+        <strong>枱號 ${o.table} · #${o.id}</strong>
+        <span>${o.time} · ${o.status}</span>
+      </div>
+      <div>${o.items.map(i => `• ${i.name}（${i.note}）`).join('<br>')}</div>
+      <div style="margin-top:6px;color:#fbbf24">合計：$${o.total}</div>
+      <div>
+        <button class="btn-prep" onclick="setStatus('${o.id}','調製中')">調製中</button>
+        <button class="btn-done" onclick="setStatus('${o.id}','已完成')">已完成出杯</button>
+      </div>
+    </div>
+  `).join('') : '<p style="color:#9ca3af">暫時未有新訂單...</p>';
+}
+
+bus.onmessage = render;
+window.addEventListener('storage', render);
+render();
+</script>
+</body>
+</html>
