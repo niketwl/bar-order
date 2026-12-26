@@ -3,26 +3,26 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Stay Bar · 吧枱 KDS</title>
+<title>Stay Bar · 吧枱管理</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <style>
-  :root { --bg:#0a0d0b; --card:#151c17; --line:#263229; --accent:#8db982; --amber:#e0a458; --blue:#3b82f6; --text:#f3f6f3; --muted:#95a697; }
+  :root { --bg:#0a0d0b; --card:#151c17; --line:#263229; --accent:#8db982; --amber:#e0a458; --red:#dc6464; --blue:#3b82f6; --text:#f3f6f3; --muted:#95a697; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:-apple-system,sans-serif; background:var(--bg); color:var(--text); }
   header { background:#121814; border-bottom:1px solid var(--line); padding:12px 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; position:sticky; top:0; z-index:10; }
   .btn { background:#27332a; color:#fff; border:none; border-radius:8px; padding:8px 12px; font-weight:700; font-size:13px; cursor:pointer; }
   .btn.green { background:var(--accent); color:#0a0d0b; }
   .btn.amber { background:var(--amber); color:#1a1207; }
-  .btn.active { background:var(--accent); color:#0a0d0b; }
+  .btn.unpaid { background:#3a2222; color:#fca5a5; border:1px solid var(--red); }
+  .btn.paid { background:#1d3524; color:#86efac; border:1px solid var(--accent); }
   .nav { display:flex; gap:6px; padding:12px 14px 0; max-width:960px; margin:auto; }
   .nav button { flex:1; padding:10px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--muted); font-weight:700; font-size:14px; cursor:pointer; }
   .nav button.active { background:var(--accent); color:#0a0d0b; border-color:var(--accent); }
   .wrap { max-width:960px; margin:auto; padding:14px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(290px,1fr)); gap:12px; }
   .card { background:var(--card); border:1px solid var(--line); border-left:6px solid var(--accent); border-radius:12px; padding:14px; }
   .card.pager { border-left-color:var(--amber); }
-  .card.done { opacity:0.5; }
   .target { font-size:22px; font-weight:900; }
   .card.pager .target { color:var(--amber); }
   .card:not(.pager) .target { color:var(--accent); }
@@ -86,7 +86,7 @@ function setTab(tab) {
 }
 
 async function loadOrders() {
-  const since = new Date(Date.now() - 16 * 3600 * 1000).toISOString();
+  const since = new Date(Date.now() - 18 * 3600 * 1000).toISOString();
   const { data, error } = await sb.from('orders').select('*').gte('created_at', since).order('created_at', { ascending: false });
   if (error) return console.error(error);
   cachedOrders = data || [];
@@ -98,36 +98,45 @@ async function loadOrders() {
   if (currentTab === 'bills') renderBills();
 }
 
+// 接單畫面：只要「未完成出杯」OR「未付款」，就繼續顯示
 function renderOrders() {
-  const active = cachedOrders.filter(o => !o.is_paid);
+  const active = cachedOrders.filter(o => !o.is_cleared && !(o.status === '已完成' && o.is_paid));
   document.getElementById('ordersView').innerHTML = active.length ? active.map(o => {
     const t = new Date(o.created_at).toLocaleTimeString('zh-HK', { hour:'2-digit', minute:'2-digit' });
+    const doneBtn = o.status === '已完成'
+      ? `<button class="btn green" onclick="setStatus(${o.id},'調製中')">已出杯 ✓</button>`
+      : `<button class="btn green" onclick="setStatus(${o.id},'已完成')">已完成出杯</button>`;
+    const payBtn = o.is_paid
+      ? `<button class="btn paid" onclick="togglePaid(${o.id}, false)">已付 ✓</button>`
+      : `<button class="btn unpaid" onclick="togglePaid(${o.id}, true)">未付款</button>`;
     return `
-      <div class="card ${o.order_type==='pager'?'pager':''} ${o.status==='已完成'?'done':''}">
+      <div class="card ${o.order_type==='pager'?'pager':''}">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div class="target">${o.target_label}</div>
           <div style="font-size:12px;color:var(--muted);">#${o.order_no} · ${t}</div>
         </div>
         <div style="font-size:12px;margin-top:4px;color:${o.order_type==='pager'?'var(--amber)':'var(--muted)'};">
-          ${o.order_type==='pager'?'🔔 Non-table（做好請按呼叫機）':'堂食'} · 狀態：<strong>${o.status}</strong>
+          ${o.order_type==='pager'?'🔔 Non-table（做好請按呼叫機）':'堂食'} · 狀態：<strong>${o.status}</strong> · <strong>${o.is_paid?'已付款':'未付款'}</strong>
         </div>
         <div class="items">${o.items.map(i => `• ${i.name} ${i.label?`<small style="color:var(--muted)">(${i.label})</small>`:''}`).join('<br>')}</div>
         <div style="font-weight:700;margin-bottom:10px;">此單小計：$${o.total}</div>
-        <div style="display:flex;gap:8px;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <button class="btn" style="background:var(--blue);" onclick="setStatus(${o.id},'調製中')">調製中</button>
-          <button class="btn green" onclick="setStatus(${o.id},'已完成')">已完成出杯</button>
+          ${doneBtn}
+          ${payBtn}
         </div>
       </div>`;
-  }).join('') : '<p style="color:var(--muted);">暫時未有未結算訂單…</p>';
+  }).join('') : '<p style="color:var(--muted);">所有訂單已完成出杯並收款 ✓</p>';
 }
 
+// 埋單總覽：顯示所有「已完成出杯 + 已付」但未清枱嘅紀錄（保留查數）
 function renderBills() {
-  const unpaid = cachedOrders.filter(o => !o.is_paid);
+  const activeBills = cachedOrders.filter(o => !o.is_cleared && o.status === '已完成' && o.is_paid);
+  const unpaidTotal = cachedOrders.filter(o => !o.is_cleared && !o.is_paid).reduce((s, o) => s + Number(o.total), 0);
   const paidTotal = cachedOrders.filter(o => o.is_paid).reduce((s, o) => s + Number(o.total), 0);
-  const unpaidTotal = unpaid.reduce((s, o) => s + Number(o.total), 0);
 
   const groups = {};
-  unpaid.forEach(o => {
+  activeBills.forEach(o => {
     const key = o.target_label;
     if (!groups[key]) groups[key] = { label: key, type: o.order_type, total: 0, orderIds: [], orderNos: [], merged: {} };
     const g = groups[key];
@@ -147,7 +156,7 @@ function renderBills() {
     <div class="card ${g.type==='pager'?'pager':''}">
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <div class="target">${g.label}</div>
-        <div style="font-size:12px;color:var(--muted);">${g.orderIds.length} 張單</div>
+        <div style="font-size:12px;color:var(--muted);">${g.orderIds.length} 張已完成單</div>
       </div>
       <div style="font-size:11px;color:var(--muted);margin-top:3px;">單號：${g.orderNos.join('、')}</div>
       <div class="items">
@@ -159,34 +168,39 @@ function renderBills() {
         `).join('')}
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin:12px 0;font-size:18px;font-weight:900;">
-        <span>應付總額</span>
+        <span>已收總額</span>
         <span style="color:${g.type==='pager'?'var(--amber)':'var(--accent)'};">$${g.total}</span>
       </div>
       <button class="btn ${g.type==='pager'?'amber':'green'}" style="width:100%;padding:11px;font-size:14px;"
-        onclick='settleTab(${JSON.stringify(g.label)}, ${JSON.stringify(g.orderIds)}, ${g.total})'>
-        已埋單清枱
+        onclick='clearTable(${JSON.stringify(g.label)}, ${JSON.stringify(g.orderIds)})'>
+        客人離場 · 清枱
       </button>
     </div>
-  `).join('') + `</div>` : '<p style="color:var(--muted);">所有枱號與叫號牌都已經結算完畢 ✓</p>';
+  `).join('') + `</div>` : '<p style="color:var(--muted);">暫時未有待清枱嘅已付款帳單紀錄…</p>';
 
   document.getElementById('billsView').innerHTML = `
     <div class="summary-bar">
-      <div>待收款總額：<strong style="color:var(--amber);font-size:18px;">$${unpaidTotal}</strong></div>
-      <div>今晚已結算：<strong style="color:var(--accent);font-size:18px;">$${paidTotal}</strong></div>
+      <div>待收款（未付單）：<strong style="color:var(--amber);font-size:18px;">$${unpaidTotal}</strong></div>
+      <div>今晚已收總額：<strong style="color:var(--accent);font-size:18px;">$${paidTotal}</strong></div>
     </div>
     ${cardsHtml}
   `;
 }
 
-async function settleTab(label, ids, total) {
-  if (!confirm(`確定結算【${label}】合共 $${total} 並清枱？`)) return;
-  const { error } = await sb.from('orders').update({ is_paid: true, status: '已完成' }).in('id', ids);
-  if (error) return alert('結算失敗：' + error.message);
+async function setStatus(id, status) {
+  await sb.from('orders').update({ status }).eq('id', id);
   loadOrders();
 }
 
-async function setStatus(id, status) {
-  await sb.from('orders').update({ status }).eq('id', id);
+async function togglePaid(id, paid) {
+  await sb.from('orders').update({ is_paid: paid }).eq('id', id);
+  loadOrders();
+}
+
+async function clearTable(label, ids) {
+  if (!confirm(`確定【${label}】客人已離場並清枱？（紀錄會保留喺資料庫方便日後查數）`)) return;
+  const { error } = await sb.from('orders').update({ is_cleared: true }).in('id', ids);
+  if (error) return alert('清枱失敗：' + error.message);
   loadOrders();
 }
 
