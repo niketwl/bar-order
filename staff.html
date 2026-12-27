@@ -597,8 +597,7 @@ loadDrinks();
     if (typeof renderCart === "function") renderCart();
     closeCustomItemModal();
     if (typeof showMsg === "function") {
-      showMsg("已加入清單：
-" + label + (price > 0 ? " ($" + price + ")" : "（備註）") + " × " + ciQty);
+      showMsg("已加入清單：\n" + label + (price > 0 ? " ($" + price + ")" : "（備註）") + " × " + ciQty);
     }
   };
 })();
