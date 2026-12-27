@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Stay Bar · 員工落單</title>
+<title>STAY 員工</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <style>
@@ -36,6 +36,8 @@
   .cart-item { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); font-size:14px; }
   .rm { background:#322424; color:#fca5a5; border:none; border-radius:6px; padding:4px 8px; cursor:pointer; }
 </style>
+<link rel="icon" type="image/svg+xml" href="icon-staff.svg">
+<link rel="apple-touch-icon" href="icon-staff.svg">
 </head>
 <body>
 <div class="pin-gate" id="pinGate">
@@ -56,7 +58,7 @@
 <div class="wrap">
   <div class="zone-tabs">
     <button class="zone-btn active" onclick="setZone('A',this)">A 區 (A1–13)</button>
-    <button class="zone-btn" onclick="setZone('B',this)">B 區 (B1–16)</button>
+    <button class="zone-btn" onclick="setZone('B',this)">B 區 (B1–17)</button>
     <button class="zone-btn pager" onclick="setZone('PAGER',this)">呼叫牌 (01–30)</button>
   </div>
   <div class="grid" id="targetGrid"></div>
@@ -118,7 +120,7 @@ function setZone(z, btn) {
 function renderTargets() {
   let items = [];
   if (zone === 'A') items = Array.from({length:13}, (_,i)=>({ label:'A'+(i+1), type:'table', full:'枱號 A'+(i+1) }));
-  if (zone === 'B') items = Array.from({length:16}, (_,i)=>({ label:'B'+(i+1), type:'table', full:'枱號 B'+(i+1) }));
+  if (zone === 'B') items = Array.from({length:17}, (_,i)=>({ label:'B'+(i+1), type:'table', full:'枱號 B'+(i+1) }));
   if (zone === 'PAGER') items = Array.from({length:30}, (_,i)=>({ label:'#'+String(i+1).padStart(2,'0'), type:'pager', full:'叫號 #'+String(i+1).padStart(2,'0') }));
   document.getElementById('targetGrid').innerHTML = items.map(it =>
     `<button class="num ${zone==='PAGER'?'pager':''} ${targetLabel===it.full?'sel':''}" onclick="pickTarget('${it.type}','${it.full}')">${it.label}</button>`
