@@ -190,9 +190,9 @@ async function loadMyOrders() {
   if (!tableCode) return;
   const since = new Date(Date.now() - 4 * 3600 * 1000).toISOString();
   const { data } = await sb.from('orders').select('*').eq('target_label', '枱號 ' + tableCode).gte('created_at', since).order('created_at', { ascending: false }).limit(5);
-  document.getElementById('myOrders').innerHTML = (data || []).map(o => `
+  document.getElementById('myOrders').innerHTML = (data || []).filter(o => !o.is_cleared && !(o.status === '已完成' && o.is_paid)).map(o => `
     <div class="status-box">
-      <strong>#${o.order_no}</strong> · <span style="color:var(--accent);font-weight:700;">${o.status}</span>
+      <strong>#${o.order_no}</strong> · <span style="color:var(--accent);font-weight:700;">${o.status} · ${o.is_paid ? '已付款' : '未付款'}</span>
       <div style="font-size:12px;color:var(--muted);margin-top:4px;">${o.items.map(i => i.name + (i.label?'('+i.label+')':'')).join('、')}</div>
     </div>
   `).join('');
