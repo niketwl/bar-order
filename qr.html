@@ -80,7 +80,6 @@ function render(filter) {
       <div class="table-code">${code}</div>
       <div class="qr-box" id="qr-${code}"></div>
       <div class="hint">掃碼點飲品 · Scan to Order</div>
-      <div class="url">${url}</div>
     `;
     grid.appendChild(card);
     new QRCode(document.getElementById('qr-' + code), {
