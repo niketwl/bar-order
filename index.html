@@ -11,7 +11,6 @@
   * { box-sizing:border-box; }
   body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); padding-bottom:100px; }
   header { position:sticky; top:0; z-index:10; background:rgba(15,19,16,0.95); backdrop-filter:blur(8px); border-bottom:1px solid var(--line); padding:14px 16px; display:flex; justify-content:space-between; align-items:center; }
-  .logo { font-size:22px; font-weight:900; letter-spacing:4px; color:var(--accent); text-shadow:0 0 12px rgba(141,185,130,0.35); }
   .badge { background:var(--accent); color:#0f1310; font-weight:800; padding:5px 12px; border-radius:999px; font-size:13px; border:none; cursor:pointer; }
   .wrap { max-width:560px; margin:auto; padding:14px; }
   .tabs { display:flex; gap:8px; overflow-x:auto; padding-bottom:10px; margin-bottom:8px; scrollbar-width:none; }
@@ -20,18 +19,22 @@
   .cat-title { font-size:14px; letter-spacing:1.5px; color:var(--accent); margin:18px 0 10px; text-transform:uppercase; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:10px; }
   .card.sold { opacity:0.45; }
-  .row { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
   .name { font-weight:700; font-size:15px; }
   .desc { font-size:12px; color:var(--muted); margin-top:4px; line-height:1.4; }
   .meta { font-size:11px; color:var(--accent); margin-top:5px; }
-  .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; align-items:center; }
+  .qty-ctrl { display:inline-flex; align-items:center; gap:6px; }
   button.add { background:var(--accent); color:#0f1310; border:none; border-radius:8px; padding:7px 12px; font-weight:700; font-size:13px; cursor:pointer; }
   button.add:disabled { background:#3a443c; color:#88928a; }
+  button.minus { background:#2b362d; color:#f2f5f2; border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-weight:800; font-size:14px; cursor:pointer; }
+  .qty-pill { background:#233627; color:var(--accent); border:1px solid var(--accent); border-radius:999px; padding:3px 9px; font-size:12px; font-weight:800; }
   .status-box { background:#16241a; border:1px solid var(--accent); border-radius:12px; padding:12px; margin-bottom:12px; font-size:13px; }
   .bar-bottom { position:fixed; bottom:0; left:0; right:0; background:#141a15; border-top:1px solid var(--line); padding:12px 16px; display:flex; justify-content:space-between; align-items:center; gap:10px; }
   .modal { position:fixed; inset:0; background:rgba(0,0,0,0.75); display:none; align-items:flex-end; justify-content:center; z-index:50; }
+  .modal.center { align-items:center; padding:20px; }
   .modal.open { display:flex; }
   .sheet { background:#18201a; width:100%; max-width:560px; border-radius:18px 18px 0 0; padding:18px; max-height:80vh; overflow-y:auto; border-top:1px solid var(--line); }
+  .dialog { background:#18201a; width:100%; max-width:340px; border-radius:16px; padding:22px; text-align:center; border:1px solid var(--line); }
   .cart-item { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); font-size:14px; }
   .rm { background:#322424; color:#fca5a5; border:none; border-radius:6px; padding:4px 8px; cursor:pointer; }
   .submit-btn { width:100%; background:var(--accent); color:#0f1310; border:none; border-radius:10px; padding:12px; font-size:15px; font-weight:800; margin-top:14px; cursor:pointer; }
@@ -41,7 +44,7 @@
 <header>
   <div>
     <img src="logo.png" alt="Stay Bar" style="height:34px;display:block;">
-    <div style="font-size:10px;color:var(--muted);letter-spacing:1.5px;">COCKTAIL BAR · HK</div>
+    <div style="font-size:10px;color:var(--muted);letter-spacing:1.5px;margin-top:2px;">COCKTAIL BAR · HK</div>
   </div>
   <button class="badge" id="tableBtn" onclick="openTablePicker()">選擇枱號</button>
 </header>
@@ -78,10 +81,24 @@
   </div>
 </div>
 
+<div class="modal center" id="msgModal" onclick="if(event.target===this)closeMsg()">
+  <div class="dialog">
+    <img src="logo.png" alt="Stay Bar" style="height:30px;margin:0 auto 10px;display:block;">
+    <div id="msgText" style="font-size:16px;font-weight:700;line-height:1.5;margin-bottom:16px;"></div>
+    <button class="submit-btn" style="margin-top:0;" onclick="closeMsg()">確定</button>
+  </div>
+</div>
+
 <script>
 const sb = supabase.createClient(window.STAY_CONFIG.SUPABASE_URL, window.STAY_CONFIG.SUPABASE_KEY);
 let tableCode = new URLSearchParams(location.search).get('table') || '';
 let drinks = [], activeCat = '全部', cart = [];
+
+function showMsg(text) {
+  document.getElementById('msgText').textContent = text;
+  document.getElementById('msgModal').classList.add('open');
+}
+function closeMsg() { document.getElementById('msgModal').classList.remove('open'); }
 
 function updateTableUI() {
   document.getElementById('tableBtn').textContent = tableCode ? '枱號 ' + tableCode : '選擇枱號';
@@ -100,10 +117,14 @@ function selectTable(t) { tableCode = t; updateTableUI(); closeTablePicker(); lo
 
 async function loadMenu() {
   const { data, error } = await sb.from('drinks').select('*').order('sort_order');
-  if (error) return alert('讀取酒單失敗：' + error.message);
+  if (error) return showMsg('讀取酒單失敗：' + error.message);
   drinks = data || [];
   renderTabs();
   renderMenu();
+}
+
+function countInCart(name, label) {
+  return cart.filter(x => x.name === name && (x.label || '') === (label || '')).length;
 }
 
 function renderTabs() {
@@ -111,6 +132,20 @@ function renderTabs() {
   document.getElementById('catTabs').innerHTML = cats.map(c =>
     `<button class="tab ${activeCat===c?'active':''}" onclick="activeCat='${c.replace(/'/g,"\\'")}';renderTabs();renderMenu();">${c}</button>`
   ).join('');
+}
+
+function renderOptBtn(d, label, price) {
+  const qty = countInCart(d.name, label);
+  const safeLbl = (label || '').replace(/'/g, "\\'");
+  const text = (label ? label + ' ' : '') + '$' + price;
+  if (qty > 0) {
+    return `<div class="qty-ctrl">
+      <button class="minus" onclick="removeOne(${d.id},'${safeLbl}')">−</button>
+      <span class="qty-pill">${qty} 杯</span>
+      <button class="add" ${d.is_sold_out?'disabled':''} onclick="addItem(${d.id},'${safeLbl}',${price})">+ ${text}</button>
+    </div>`;
+  }
+  return `<button class="add" ${d.is_sold_out?'disabled':''} onclick="addItem(${d.id},'${safeLbl}',${price})">+ ${text}</button>`;
 }
 
 function renderMenu() {
@@ -121,18 +156,12 @@ function renderMenu() {
     <div class="cat-title">${cat}</div>
     ${list.map(d => `
       <div class="card ${d.is_sold_out?'sold':''}">
-        <div class="row">
-          <div>
-            <div class="name">${d.name} ${d.is_sold_out?'<span style="color:#f87171;font-size:12px;">(售罄)</span>':''}</div>
-            ${d.description ? `<div class="desc">${d.description}</div>` : ''}
-            <div class="meta">${[d.abv, d.is_carbonated?'CARBONATED':''].filter(Boolean).join(' · ')}</div>
-          </div>
-        </div>
+        <div class="name">${d.name} ${d.is_sold_out?'<span style="color:#f87171;font-size:12px;">(售罄)</span>':''}</div>
+        ${d.description ? `<div class="desc">${d.description}</div>` : ''}
+        <div class="meta">${[d.abv, d.is_carbonated?'CARBONATED':''].filter(Boolean).join(' · ')}</div>
         <div class="actions">
-          <button class="add" ${d.is_sold_out?'disabled':''} onclick="addItem(${d.id}, '${(d.price_label||'').replace(/'/g,"\\'")}', ${d.price})">
-            + ${d.price_label ? d.price_label+' ' : ''}$${d.price}
-          </button>
-          ${d.alt_price ? `<button class="add" ${d.is_sold_out?'disabled':''} onclick="addItem(${d.id}, '${(d.alt_label||'').replace(/'/g,"\\'")}', ${d.alt_price})">+ ${d.alt_label} $${d.alt_price}</button>` : ''}
+          ${renderOptBtn(d, d.price_label || '', d.price)}
+          ${d.alt_price ? renderOptBtn(d, d.alt_label || '', d.alt_price) : ''}
         </div>
       </div>
     `).join('')}
@@ -143,16 +172,25 @@ function addItem(id, label, price) {
   const d = drinks.find(x => x.id === id);
   cart.push({ name: d.name, label: label || '', price: Number(price) });
   updateCartUI();
+  renderMenu();
+}
+
+function removeOne(id, label) {
+  const d = drinks.find(x => x.id === id);
+  const idx = cart.map((x,i) => (x.name === d.name && (x.label||'') === (label||'') ? i : -1)).filter(i => i >= 0).pop();
+  if (idx >= 0) cart.splice(idx, 1);
+  updateCartUI();
+  renderMenu();
 }
 
 function updateCartUI() {
   const total = cart.reduce((s, x) => s + x.price, 0);
-  document.getElementById('cartSummary').textContent = `已選 ${cart.length} 項 · $${total}`;
+  document.getElementById('cartSummary').textContent = `已選 ${cart.length} 杯 · $${total}`;
   document.getElementById('cartTotal').textContent = '$' + total;
   document.getElementById('cartList').innerHTML = cart.length ? cart.map((x, idx) => `
     <div class="cart-item">
       <span>${x.name} ${x.label?`<small style="color:var(--muted)">(${x.label})</small>`:''}</span>
-      <span>$${x.price} <button class="rm" onclick="cart.splice(${idx},1);updateCartUI();">刪除</button></span>
+      <span>$${x.price} <button class="rm" onclick="cart.splice(${idx},1);updateCartUI();renderMenu();">刪除</button></span>
     </div>
   `).join('') : '<div style="color:var(--muted);padding:10px 0;">未有飲品</div>';
 }
@@ -165,7 +203,7 @@ function openCart() {
 function closeCart() { document.getElementById('cartModal').classList.remove('open'); }
 
 async function submitOrder() {
-  if (!cart.length) return alert('請先揀飲品');
+  if (!cart.length) return showMsg('請先揀飲品');
   if (!tableCode) return openTablePicker();
   const btn = document.getElementById('sendBtn');
   btn.disabled = true; btn.textContent = '送出中...';
@@ -181,21 +219,23 @@ async function submitOrder() {
     created_by: 'guest'
   });
   btn.disabled = false; btn.textContent = '確認送出訂單';
-  if (error) return alert('送單失敗：' + error.message);
-  cart = []; updateCartUI(); closeCart(); loadMyOrders();
-  alert('已送出訂單 #' + orderNo);
+  if (error) return showMsg('送單失敗：' + error.message);
+  cart = []; updateCartUI(); renderMenu(); closeCart(); loadMyOrders();
+  showMsg('已送出訂單 #' + orderNo);
 }
 
 async function loadMyOrders() {
   if (!tableCode) return;
   const since = new Date(Date.now() - 4 * 3600 * 1000).toISOString();
-  const { data } = await sb.from('orders').select('*').eq('target_label', '枱號 ' + tableCode).gte('created_at', since).order('created_at', { ascending: false }).limit(5);
-  document.getElementById('myOrders').innerHTML = (data || []).filter(o => !o.is_cleared && !(o.status === '已完成' && o.is_paid)).map(o => `
-    <div class="status-box">
-      <strong>#${o.order_no}</strong> · <span style="color:var(--accent);font-weight:700;">${o.status} · ${o.is_paid ? '已付款' : '未付款'}</span>
-      <div style="font-size:12px;color:var(--muted);margin-top:4px;">${o.items.map(i => i.name + (i.label?'('+i.label+')':'')).join('、')}</div>
-    </div>
-  `).join('');
+  const { data } = await sb.from('orders').select('*').eq('target_label', '枱號 ' + tableCode).gte('created_at', since).order('created_at', { ascending: false }).limit(10);
+  document.getElementById('myOrders').innerHTML = (data || [])
+    .filter(o => !o.is_cleared && !(o.status === '已完成' && o.is_paid))
+    .map(o => `
+      <div class="status-box">
+        <strong>#${o.order_no}</strong> · <span style="color:var(--accent);font-weight:700;">${o.status} · ${o.is_paid ? '已付款' : '未付款'}</span>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px;">${o.items.map(i => i.name + (i.label?'('+i.label+')':'')).join('、')}</div>
+      </div>
+    `).join('');
 }
 
 sb.channel('guest-sync')

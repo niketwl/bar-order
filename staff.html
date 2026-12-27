@@ -23,19 +23,28 @@
   .menu-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:8px; }
   .drink { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px; }
   .btn { background:var(--accent); color:#0d110e; border:none; border-radius:7px; padding:6px 10px; font-weight:700; font-size:12px; cursor:pointer; margin:6px 4px 0 0; }
+  .qty-badge { background:#233627; color:var(--accent); border:1px solid var(--accent); border-radius:999px; padding:1px 6px; font-size:11px; margin-left:4px; }
   .bottom { position:fixed; bottom:0; left:0; right:0; background:#141a15; border-top:1px solid var(--line); padding:12px 16px; display:flex; justify-content:space-between; align-items:center; gap:10px; }
   .pin-gate { position:fixed; inset:0; background:#0d110e; z-index:99; display:flex; align-items:center; justify-content:center; padding:20px; }
   .pin-box { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:24px; width:100%; max-width:300px; text-align:center; }
   input { width:100%; padding:12px; font-size:20px; text-align:center; border-radius:10px; border:1px solid var(--line); background:#0d110e; color:#fff; margin:12px 0; }
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,0.75); display:none; align-items:flex-end; justify-content:center; z-index:50; }
+  .modal.center { align-items:center; padding:20px; }
+  .modal.open { display:flex; }
+  .sheet { background:#18201a; width:100%; max-width:560px; border-radius:18px 18px 0 0; padding:18px; max-height:82vh; overflow-y:auto; border-top:1px solid var(--line); }
+  .dialog { background:#18201a; width:100%; max-width:340px; border-radius:16px; padding:22px; text-align:center; border:1px solid var(--line); }
+  .cart-item { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  .rm { background:#322424; color:#fca5a5; border:none; border-radius:6px; padding:4px 8px; cursor:pointer; }
 </style>
 </head>
 <body>
 <div class="pin-gate" id="pinGate">
   <div class="pin-box">
-    <img src="logo.png" alt="Stay Bar" style="height:44px;margin:0 auto 6px;display:block;"><div style="color:var(--accent);font-size:13px;letter-spacing:2px;font-weight:700;">STAFF LOGIN</div>
+    <img src="logo.png" alt="Stay Bar" style="height:44px;margin:0 auto 6px;display:block;">
+    <div style="color:var(--accent);font-size:13px;letter-spacing:2px;font-weight:700;">STAFF LOGIN</div>
     <p style="font-size:13px;color:var(--muted);">輸入 4 位員工 PIN 碼登入</p>
     <input type="password" id="pinInput" maxlength="6" placeholder="PIN">
-    <button class="btn" style="width:100%;padding:12px;font-size:15px;" onclick="unlock()">登入</button>
+    <button class="btn" style="width:100%;padding:12px;font-size:15px;margin:0;" onclick="unlock()">登入</button>
   </div>
 </div>
 
@@ -57,21 +66,46 @@
 <div class="bottom">
   <div>
     <div id="cartInfo" style="font-weight:700;">已選 0 項 · $0</div>
-    <button onclick="cart=[];renderCart();" style="background:none;border:none;color:#f87171;padding:0;font-size:12px;cursor:pointer;">清空</button>
+    <button onclick="cart=[];renderCart();renderMenu();" style="background:none;border:none;color:#f87171;padding:0;font-size:12px;cursor:pointer;">清空</button>
   </div>
-  <button class="btn" style="padding:11px 20px;font-size:14px;" id="sendBtn" onclick="sendOrder()">送出到吧枱</button>
+  <button class="btn" style="padding:11px 18px;font-size:14px;margin:0;" onclick="openCart()">查看已選清單</button>
+</div>
+
+<div class="modal" id="cartModal" onclick="if(event.target===this)closeCart()">
+  <div class="sheet">
+    <h3 style="margin:0 0 12px;color:var(--accent);">確認送出 · <span id="confirmTarget"></span></h3>
+    <div id="cartList"></div>
+    <div style="display:flex;justify-content:space-between;margin-top:12px;font-size:16px;font-weight:800;">
+      <span>合計</span><span id="cartTotal" style="color:var(--accent);">$0</span>
+    </div>
+    <button class="btn" style="width:100%;padding:12px;font-size:15px;margin:14px 0 0;" id="sendBtn" onclick="sendOrder()">確認送出到吧枱</button>
+  </div>
+</div>
+
+<div class="modal center" id="msgModal" onclick="if(event.target===this)closeMsg()">
+  <div class="dialog">
+    <img src="logo.png" alt="Stay Bar" style="height:30px;margin:0 auto 10px;display:block;">
+    <div id="msgText" style="font-size:16px;font-weight:700;line-height:1.5;margin-bottom:16px;"></div>
+    <button class="btn" style="width:100%;padding:12px;font-size:15px;margin:0;" onclick="closeMsg()">確定</button>
+  </div>
 </div>
 
 <script>
 const sb = supabase.createClient(window.STAY_CONFIG.SUPABASE_URL, window.STAY_CONFIG.SUPABASE_KEY);
 let zone = 'A', targetType = 'table', targetLabel = '', drinks = [], cart = [];
 
+function showMsg(text) {
+  document.getElementById('msgText').textContent = text;
+  document.getElementById('msgModal').classList.add('open');
+}
+function closeMsg() { document.getElementById('msgModal').classList.remove('open'); }
+
 if (localStorage.getItem('stay_staff_ok') === '1') document.getElementById('pinGate').style.display = 'none';
 function unlock() {
   if (document.getElementById('pinInput').value === String(window.STAY_CONFIG.STAFF_PIN)) {
     localStorage.setItem('stay_staff_ok', '1');
     document.getElementById('pinGate').style.display = 'none';
-  } else alert('PIN 碼不正確');
+  } else showMsg('PIN 碼不正確');
 }
 
 function setZone(z, btn) {
@@ -98,38 +132,68 @@ function pickTarget(type, full) {
   renderTargets();
 }
 
+function countInCart(name, label) {
+  return cart.filter(x => x.name === name && (x.label || '') === (label || '')).length;
+}
+
 async function loadDrinks() {
   const { data } = await sb.from('drinks').select('*').order('sort_order');
   drinks = data || [];
-  document.getElementById('menuGrid').innerHTML = drinks.map(d => `
-    <div class="drink" style="opacity:${d.is_sold_out?0.4:1}">
-      <div style="font-weight:700;font-size:13px;">${d.name}</div>
-      <div style="font-size:11px;color:var(--muted);">${d.category}</div>
-      <div>
-        <button class="btn" ${d.is_sold_out?'disabled':''} onclick="add(${d.id},'${(d.price_label||'').replace(/'/g,"\\'")}',${d.price})">${d.price_label||'標準'} $${d.price}</button>
-        ${d.alt_price?`<button class="btn" ${d.is_sold_out?'disabled':''} onclick="add(${d.id},'${(d.alt_label||'').replace(/'/g,"\\'")}',${d.alt_price})">${d.alt_label} $${d.alt_price}</button>`:''}
-      </div>
-    </div>
-  `).join('');
+  renderMenu();
+}
+
+function renderMenu() {
+  document.getElementById('menuGrid').innerHTML = drinks.map(d => {
+    const c1 = countInCart(d.name, d.price_label || '');
+    const c2 = d.alt_price ? countInCart(d.name, d.alt_label || '') : 0;
+    return `
+      <div class="drink" style="opacity:${d.is_sold_out?0.4:1}">
+        <div style="font-weight:700;font-size:13px;">${d.name}</div>
+        <div style="font-size:11px;color:var(--muted);">${d.category}</div>
+        <div>
+          <button class="btn" ${d.is_sold_out?'disabled':''} onclick="add(${d.id},'${(d.price_label||'').replace(/'/g,"\\'")}',${d.price})">${d.price_label||'標準'} $${d.price}${c1?` (×${c1})`:''}</button>
+          ${d.alt_price?`<button class="btn" ${d.is_sold_out?'disabled':''} onclick="add(${d.id},'${(d.alt_label||'').replace(/'/g,"\\'")}',${d.alt_price})">${d.alt_label} $${d.alt_price}${c2?` (×${c2})`:''}</button>`:''}
+        </div>
+      </div>`;
+  }).join('');
 }
 
 function add(id, label, price) {
   const d = drinks.find(x => x.id === id);
   cart.push({ name:d.name, label, price:Number(price) });
   renderCart();
+  renderMenu();
 }
+
 function renderCart() {
   const total = cart.reduce((s, x) => s + x.price, 0);
   document.getElementById('cartInfo').textContent = `已選 ${cart.length} 項 · $${total}`;
+  document.getElementById('cartTotal').textContent = '$' + total;
+  document.getElementById('confirmTarget').textContent = targetLabel || '未選擇目標';
+  document.getElementById('cartList').innerHTML = cart.length ? cart.map((x, idx) => `
+    <div class="cart-item">
+      <span>${x.name} ${x.label?`<small style="color:var(--muted)">(${x.label})</small>`:''}</span>
+      <span>$${x.price} <button class="rm" onclick="cart.splice(${idx},1);renderCart();renderMenu();">刪除</button></span>
+    </div>
+  `).join('') : '<div style="color:var(--muted);padding:10px 0;">未有飲品</div>';
 }
 
+function openCart() {
+  if (!targetLabel) return showMsg('請先揀枱號或呼叫牌號碼');
+  if (!cart.length) return showMsg('請先揀飲品');
+  renderCart();
+  document.getElementById('cartModal').classList.add('open');
+}
+function closeCart() { document.getElementById('cartModal').classList.remove('open'); }
+
 async function sendOrder() {
-  if (!targetLabel) return alert('請先揀枱號或呼叫牌號碼');
-  if (!cart.length) return alert('請先揀飲品');
+  if (!targetLabel) return showMsg('請先揀枱號或呼叫牌號碼');
+  if (!cart.length) return showMsg('請先揀飲品');
   const btn = document.getElementById('sendBtn');
   btn.disabled = true; btn.textContent = '送出中...';
+  const orderNo = String(Math.floor(1000 + Math.random() * 9000));
   const { error } = await sb.from('orders').insert({
-    order_no: String(Math.floor(1000 + Math.random() * 9000)),
+    order_no: orderNo,
     order_type: targetType,
     target_label: targetLabel,
     items: cart,
@@ -137,11 +201,11 @@ async function sendOrder() {
     status: '已收單',
     created_by: 'staff'
   });
-  btn.disabled = false; btn.textContent = '送出到吧枱';
-  if (error) return alert('送單失敗：' + error.message);
+  btn.disabled = false; btn.textContent = '確認送出到吧枱';
+  if (error) return showMsg('送單失敗：' + error.message);
   const doneLabel = targetLabel;
-  cart = []; renderCart();
-  alert('已送出：' + doneLabel);
+  cart = []; renderCart(); renderMenu(); closeCart();
+  showMsg(`已送出到吧枱\n${doneLabel} · 單號 #${orderNo}`);
 }
 
 renderTargets();
