@@ -445,5 +445,164 @@ loadDrinks();
 })();
 </script>
 
+<!-- STAY_CUSTOM_ITEM_MODULE -->
+<style>
+  #customFab {
+    position: fixed; top: 12px; right: 122px; z-index: 800;
+    background: #1a221c; color: #dce7da; border: 1.5px solid #5b8a52;
+    border-radius: 999px; padding: 7px 12px; font-size: 13px; font-weight: 700;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.45); cursor: pointer;
+    white-space: nowrap;
+  }
+  #customItemModal {
+    position: fixed; inset: 0; z-index: 960;
+    background: rgba(8, 12, 9, 0.82); display: none;
+    align-items: flex-end; justify-content: center;
+  }
+  #customItemModal.open { display: flex; }
+  .ci-sheet {
+    background: #121814; color: #eef5ec; width: 100%; max-width: 520px;
+    border-radius: 18px 18px 0 0; border-top: 2px solid #8db982;
+    padding: 16px 16px 26px; box-sizing: border-box;
+  }
+  .ci-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .ci-title { font-size: 16px; font-weight: 800; color: #eef5ec; }
+  .ci-close {
+    background: #232e25; color: #eef5ec; border: 1px solid #354738;
+    border-radius: 8px; padding: 5px 11px; font-size: 13px; font-weight: 700;
+    cursor: pointer;
+  }
+  .ci-chips {
+    display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;
+  }
+  .ci-chip {
+    background: #1f2b22; color: #cfe2cb; border: 1px solid #3b4f3e;
+    border-radius: 999px; padding: 5px 12px; font-size: 12.5px; font-weight: 700;
+    cursor: pointer;
+  }
+  .ci-label {
+    display: block; font-size: 12.5px; color: #9db09a;
+    margin: 8px 0 4px; font-weight: 600;
+  }
+  .ci-input {
+    width: 100%; box-sizing: border-box; padding: 10px 12px;
+    border-radius: 8px; border: 1px solid #354738;
+    background: #18201a; color: #ffffff; font-size: 15px;
+  }
+  .ci-row {
+    display: flex; gap: 12px; align-items: flex-end; margin-top: 4px;
+  }
+  .ci-qty-box {
+    display: flex; align-items: center; gap: 8px;
+    background: #18201a; border: 1px solid #354738;
+    border-radius: 8px; padding: 5px 8px; height: 42px; box-sizing: border-box;
+  }
+  .ci-qty-btn {
+    width: 30px; height: 30px; border: none; border-radius: 6px;
+    background: #27362a; color: #ffffff; font-size: 18px; font-weight: 800;
+    cursor: pointer;
+  }
+  .ci-qty-val { min-width: 22px; text-align: center; font-size: 15px; font-weight: 800; }
+  .ci-submit {
+    width: 100%; margin-top: 16px; padding: 12px; border: none; border-radius: 10px;
+    background: #5b8a52; color: #ffffff; font-size: 15px; font-weight: 800;
+    cursor: pointer;
+  }
+  .ci-hint { font-size: 11.5px; color: #8fa38c; margin-top: 6px; }
+</style>
+
+<button id="customFab" type="button" onclick="openCustomItemModal()">+ 自訂</button>
+
+<div id="customItemModal" onclick="if(event.target===this)closeCustomItemModal()">
+  <div class="ci-sheet">
+    <div class="ci-head">
+      <div class="ci-title">手動加入自訂飲品／備註</div>
+      <button class="ci-close" type="button" onclick="closeCustomItemModal()">關閉</button>
+    </div>
+    <div class="ci-chips">
+      <button class="ci-chip" type="button" onclick="fillCustomNote('少冰')">少冰</button>
+      <button class="ci-chip" type="button" onclick="fillCustomNote('走冰')">走冰</button>
+      <button class="ci-chip" type="button" onclick="fillCustomNote('少甜')">少甜</button>
+      <button class="ci-chip" type="button" onclick="fillCustomNote('走甜')">走甜</button>
+    </div>
+    <label class="ci-label" for="ciName">飲品內容／備註 *</label>
+    <input id="ciName" class="ci-input" type="text" placeholder="例如：Negroni、全單少冰">
+    <div class="ci-row">
+      <div style="flex:1;">
+        <label class="ci-label" for="ciPrice">單價（HKD，0 = 純備註）</label>
+        <input id="ciPrice" class="ci-input" type="number" inputmode="numeric" min="0" value="0">
+      </div>
+      <div>
+        <label class="ci-label">數量</label>
+        <div class="ci-qty-box">
+          <button class="ci-qty-btn" type="button" onclick="stepCustomQty(-1)">−</button>
+          <span class="ci-qty-val" id="ciQty">1</span>
+          <button class="ci-qty-btn" type="button" onclick="stepCustomQty(1)">+</button>
+        </div>
+      </div>
+    </div>
+    <div class="ci-hint">加入後會自動加上「【自訂】」標籤，方便吧枱一眼識別。</div>
+    <button class="ci-submit" type="button" onclick="addCustomItemToCart()">加入已選清單</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  let ciQty = 1;
+
+  window.openCustomItemModal = function() {
+    ciQty = 1;
+    document.getElementById("ciName").value = "";
+    document.getElementById("ciPrice").value = "0";
+    document.getElementById("ciQty").textContent = "1";
+    document.getElementById("customItemModal").classList.add("open");
+    setTimeout(() => document.getElementById("ciName").focus(), 120);
+  };
+
+  window.closeCustomItemModal = function() {
+    document.getElementById("customItemModal").classList.remove("open");
+  };
+
+  window.fillCustomNote = function(txt) {
+    const el = document.getElementById("ciName");
+    const cur = el.value.trim();
+    el.value = cur ? cur + " " + txt : txt;
+    document.getElementById("ciPrice").value = "0";
+  };
+
+  window.stepCustomQty = function(delta) {
+    ciQty = Math.max(1, Math.min(20, ciQty + delta));
+    document.getElementById("ciQty").textContent = String(ciQty);
+  };
+
+  window.addCustomItemToCart = function() {
+    const rawName = document.getElementById("ciName").value.trim();
+    const rawPrice = document.getElementById("ciPrice").value;
+    const price = Math.max(0, Math.round(Number(rawPrice || 0)));
+    if (!rawName) {
+      if (typeof showMsg === "function") showMsg("請先輸入飲品內容或備註");
+      return;
+    }
+    const label = rawName.startsWith("【自訂】") ? rawName : "【自訂】" + rawName;
+    for (let i = 0; i < ciQty; i++) {
+      cart.push({
+        id: "custom-" + Date.now() + "-" + i,
+        name: label,
+        price: price
+      });
+    }
+    if (typeof renderCart === "function") renderCart();
+    closeCustomItemModal();
+    if (typeof showMsg === "function") {
+      showMsg("已加入清單：
+" + label + (price > 0 ? " ($" + price + ")" : "（備註）") + " × " + ciQty);
+    }
+  };
+})();
+</script>
+
 </body>
 </html>
