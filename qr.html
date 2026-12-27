@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stay Bar · 每枱 QR Code</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  :root { --bg:#0f1310; --card:#18201a; --line:#28342b; --accent:#8db982; --text:#f2f5f2; --muted:#9fb0a1; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); }
+  header { background:#141a15; border-bottom:1px solid var(--line); padding:14px 16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; position:sticky; top:0; z-index:10; }
+  .controls { display:flex; gap:8px; flex-wrap:wrap; }
+  .btn { background:#27332a; color:#fff; border:1px solid var(--line); border-radius:8px; padding:8px 14px; font-weight:700; font-size:13px; cursor:pointer; }
+  .btn.active, .btn.primary { background:var(--accent); color:#0f1310; border-color:var(--accent); }
+  .wrap { max-width:980px; margin:auto; padding:18px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:16px; }
+  .qr-card { background:#ffffff; color:#111111; border-radius:14px; padding:18px 14px; text-align:center; border:1.5px dashed #b7c4b8; break-inside:avoid; page-break-inside:avoid; }
+  .brand { font-size:18px; font-weight:900; letter-spacing:4px; color:#4f7746; }
+  .sub { font-size:9px; letter-spacing:2px; color:#666; margin-bottom:6px; }
+  .table-code { font-size:32px; font-weight:900; margin:4px 0 10px; color:#111; }
+  .qr-box { display:flex; justify-content:center; margin:8px auto; }
+  .qr-box img, .qr-box canvas { display:block; margin:auto; }
+  .hint { font-size:12px; font-weight:700; color:#222; margin-top:10px; }
+  .url { font-size:9px; color:#777; margin-top:3px; word-break:break-all; }
+
+  @media print {
+    body { background:#ffffff !important; color:#000000 !important; }
+    header, .no-print { display:none !important; }
+    .wrap { max-width:none; padding:6mm; }
+    .grid { grid-template-columns:repeat(3, 1fr); gap:6mm; }
+    .qr-card { border:1px dashed #888; border-radius:8px; padding:10px 8px; }
+    .table-code { font-size:24px; margin:2px 0 6px; }
+  }
+</style>
+</head>
+<body>
+<header class="no-print">
+  <div style="display:flex;align-items:center;gap:10px;">
+    <img src="logo.png" alt="Stay Bar" style="height:28px;display:block;">
+    <strong style="color:var(--accent);font-size:15px;">每枱 QR Code（可列印）</strong>
+  </div>
+  <div class="controls">
+    <button class="btn active" id="fAll" onclick="setFilter('ALL')">全部 (30)</button>
+    <button class="btn" id="fA" onclick="setFilter('A')">A 區 (A1–13)</button>
+    <button class="btn" id="fB" onclick="setFilter('B')">B 區 (B1–17)</button>
+    <button class="btn primary" onclick="window.print()">列印 / 存成 PDF</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="grid" id="grid"></div>
+</div>
+
+<script>
+const BASE_URL = 'https://staybarhk.vercel.app/';
+const tables = [
+  ...Array.from({length:13}, (_, i) => 'A' + (i + 1)),
+  ...Array.from({length:17}, (_, i) => 'B' + (i + 1))
+];
+
+function setFilter(f) {
+  document.getElementById('fAll').classList.toggle('active', f === 'ALL');
+  document.getElementById('fA').classList.toggle('active', f === 'A');
+  document.getElementById('fB').classList.toggle('active', f === 'B');
+  render(f);
+}
+
+function render(filter) {
+  const list = filter === 'ALL' ? tables : tables.filter(t => t.startsWith(filter));
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  list.forEach(code => {
+    const url = `${BASE_URL}?table=${code}`;
+    const card = document.createElement('div');
+    card.className = 'qr-card';
+    card.innerHTML = `
+      <div class="brand">STAY</div>
+      <div class="sub">COCKTAIL BAR · HK</div>
+      <div class="table-code">${code}</div>
+      <div class="qr-box" id="qr-${code}"></div>
+      <div class="hint">掃碼點飲品 · Scan to Order</div>
+      <div class="url">${url}</div>
+    `;
+    grid.appendChild(card);
+    new QRCode(document.getElementById('qr-' + code), {
+      text: url,
+      width: 150,
+      height: 150,
+      colorDark: '#111111',
+      colorLight: '#ffffff',
+      correctLevel: QRCode.CorrectLevel.H
+    });
+  });
+}
+
+render('ALL');
+</script>
+</body>
+</html>
