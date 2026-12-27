@@ -213,5 +213,237 @@ async function sendOrder() {
 renderTargets();
 loadDrinks();
 </script>
+<!-- STAY_UNPAID_MODULE -->
+<style>
+  #unpaidFab {
+    position: fixed; top: 12px; right: 12px; z-index: 800;
+    background: #1a221c; color: #f8faf8; border: 1.5px solid #8db982;
+    border-radius: 999px; padding: 7px 13px; font-size: 13px; font-weight: 700;
+    display: inline-flex; align-items: center; gap: 6px;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.45); cursor: pointer;
+  }
+  #unpaidFab.has-due { border-color: #f59e0b; background: #2c210e; color: #fef3c7; }
+  #unpaidBadge {
+    background: #5b8a52; color: #fff; border-radius: 999px;
+    min-width: 20px; height: 20px; padding: 0 6px;
+    font-size: 12px; font-weight: 800; display: inline-flex;
+    align-items: center; justify-content: center;
+  }
+  #unpaidFab.has-due #unpaidBadge { background: #d97706; }
+
+  #unpaidModal {
+    position: fixed; inset: 0; z-index: 950;
+    background: rgba(8, 12, 9, 0.82); display: none;
+    align-items: flex-end; justify-content: center;
+  }
+  #unpaidModal.open { display: flex; }
+  .up-sheet {
+    background: #121814; color: #eef5ec; width: 100%; max-width: 560px;
+    max-height: 86vh; border-radius: 18px 18px 0 0;
+    border-top: 2px solid #8db982; display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .up-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 16px; border-bottom: 1px solid #263329;
+  }
+  .up-title { font-size: 16px; font-weight: 800; color: #eef5ec; }
+  .up-sub { font-size: 12px; color: #9db09a; margin-top: 2px; }
+  .up-close {
+    background: #232e25; color: #eef5ec; border: 1px solid #354738;
+    border-radius: 8px; padding: 6px 12px; font-size: 13px; font-weight: 700;
+    cursor: pointer;
+  }
+  .up-list { padding: 12px 14px 24px; overflow-y: auto; flex: 1; }
+  .up-empty {
+    text-align: center; padding: 40px 16px; color: #9db09a;
+    font-size: 14px; line-height: 1.6;
+  }
+  .up-card {
+    background: #18201a; border: 1px solid #2c3a2f;
+    border-left: 5px solid #8db982; border-radius: 10px;
+    padding: 12px 13px; margin-bottom: 11px;
+  }
+  .up-card.pager { border-left-color: #f59e0b; background: #211d14; border-color: #4d3b17; }
+  .up-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .up-label { font-size: 17px; font-weight: 800; color: #ffffff; }
+  .up-card.pager .up-label { color: #fde68a; }
+  .up-total { font-size: 18px; font-weight: 800; color: #8db982; }
+  .up-meta {
+    display: flex; align-items: center; gap: 8px; margin: 5px 0 7px;
+    font-size: 12px; color: #a7b8a4;
+  }
+  .up-pill {
+    padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 700;
+    background: #253428; color: #cfe2cb;
+  }
+  .up-pill.ready { background: #1e4625; color: #86efac; }
+  .up-pill.prep { background: #3b2d12; color: #fde68a; }
+  .up-items { font-size: 13px; color: #dce7da; line-height: 1.5; margin-bottom: 10px; }
+  .up-pay-btn {
+    width: 100%; padding: 10px; border: none; border-radius: 8px;
+    background: #5b8a52; color: #ffffff; font-size: 14px; font-weight: 800;
+    cursor: pointer;
+  }
+  .up-pay-btn.confirm { background: #d97706; color: #fff; }
+  .up-pay-btn:disabled { opacity: 0.6; }
+</style>
+
+<button id="unpaidFab" type="button" onclick="openUnpaidModal()">
+  <span>待收款</span><span id="unpaidBadge">0</span>
+</button>
+
+<div id="unpaidModal" onclick="if(event.target===this)closeUnpaidModal()">
+  <div class="up-sheet">
+    <div class="up-head">
+      <div>
+        <div class="up-title">待收款清單</div>
+        <div class="up-sub" id="unpaidSummary">讀取中...</div>
+      </div>
+      <button class="up-close" type="button" onclick="closeUnpaidModal()">關閉</button>
+    </div>
+    <div class="up-list" id="unpaidList">
+      <div class="up-empty">讀取中...</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  let unpaidRows = [];
+  let confirmId = null;
+  let confirmTimer = null;
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  }
+
+  function statusInfo(st) {
+    const v = String(st || "").toLowerCase();
+    if (v.includes("done") || v.includes("ready") || v.includes("完成") || v.includes("出杯")) {
+      return { text: "已出杯", cls: "ready" };
+    }
+    if (v.includes("prep") || v.includes("調製")) {
+      return { text: "調製中", cls: "prep" };
+    }
+    return { text: "待調製", cls: "" };
+  }
+
+  function fmtTime(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (isNaN(d)) return "";
+    return d.toLocaleTimeString("zh-HK", { hour: "2-digit", minute: "2-digit", hour12: false });
+  }
+
+  function fmtItems(items) {
+    if (!Array.isArray(items) || !items.length) return "無項目明細";
+    return items.map(it => {
+      const q = it.qty || it.quantity || 1;
+      const n = it.name || it.drink || "";
+      const opt = it.option || it.variant || it.size || "";
+      return `${q}× ${esc(n)}${opt ? " ("+esc(opt)+")" : ""}`;
+    }).join(" · ");
+  }
+
+  function renderUnpaid() {
+    const fab = document.getElementById("unpaidFab");
+    const badge = document.getElementById("unpaidBadge");
+    const list = document.getElementById("unpaidList");
+    const sumEl = document.getElementById("unpaidSummary");
+    const count = unpaidRows.length;
+    badge.textContent = count;
+    fab.classList.toggle("has-due", count > 0);
+    const totalAmt = unpaidRows.reduce((s, r) => s + Number(r.total || 0), 0);
+    sumEl.textContent = count > 0
+      ? `共 ${count} 張未收款 · 合計 $${totalAmt}`
+      : "目前所有訂單均已收款";
+
+    if (!count) {
+      list.innerHTML = '<div class="up-empty">太好喇！目前冇待收款訂單。<br>一有新單會自動出現。</div>';
+      return;
+    }
+
+    list.innerHTML = unpaidRows.map(o => {
+      const isPager = o.order_type === "pager" || String(o.target_label || "").includes("#");
+      const st = statusInfo(o.status);
+      const isConf = confirmId === o.id;
+      const amt = Number(o.total || 0);
+      return `<div class="up-card${isPager ? " pager" : ""}">
+        <div class="up-top">
+          <div class="up-label">${esc(o.target_label || "未指定")}</div>
+          <div class="up-total">$${amt}</div>
+        </div>
+        <div class="up-meta">
+          <span class="up-pill ${st.cls}">${st.text}</span>
+          <span>落單 ${fmtTime(o.created_at)}</span>
+        </div>
+        <div class="up-items">${fmtItems(o.items)}</div>
+        <button class="up-pay-btn${isConf ? " confirm" : ""}" type="button"
+          onclick="window.handleStaffMarkPaid('${esc(o.id)}', this)">
+          ${isConf ? `再按一次確認已收 $${amt}` : "確認已收款"}
+        </button>
+      </div>`;
+    }).join("");
+  }
+
+  async function loadUnpaidOrders() {
+    if (typeof sb === "undefined") return;
+    const { data, error } = await sb.from("orders")
+      .select("id,target_label,order_type,items,total,status,is_paid,is_cleared,created_at")
+      .eq("is_paid", false)
+      .eq("is_cleared", false)
+      .order("created_at", { ascending: true });
+    if (!error && Array.isArray(data)) {
+      unpaidRows = data;
+      renderUnpaid();
+    }
+  }
+
+  window.openUnpaidModal = function() {
+    document.getElementById("unpaidModal").classList.add("open");
+    loadUnpaidOrders();
+  };
+
+  window.closeUnpaidModal = function() {
+    document.getElementById("unpaidModal").classList.remove("open");
+    confirmId = null;
+    if (confirmTimer) clearTimeout(confirmTimer);
+  };
+
+  window.handleStaffMarkPaid = async function(id, btn) {
+    if (confirmId !== id) {
+      confirmId = id;
+      if (confirmTimer) clearTimeout(confirmTimer);
+      confirmTimer = setTimeout(() => { confirmId = null; renderUnpaid(); }, 4000);
+      renderUnpaid();
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = "更新中...";
+    const { error } = await sb.from("orders").update({ is_paid: true }).eq("id", id);
+    confirmId = null;
+    if (confirmTimer) clearTimeout(confirmTimer);
+    if (error) {
+      btn.disabled = false;
+      btn.textContent = "更新失敗，請再試";
+      return;
+    }
+    await loadUnpaidOrders();
+  };
+
+  loadUnpaidOrders();
+  setInterval(loadUnpaidOrders, 15000);
+  if (typeof sb !== "undefined" && sb.channel) {
+    sb.channel("staff-unpaid-watch")
+      .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, () => {
+        loadUnpaidOrders();
+      })
+      .subscribe();
+  }
+})();
+</script>
+
 </body>
 </html>
